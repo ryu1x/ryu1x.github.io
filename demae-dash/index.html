@@ -246,6 +246,7 @@
 })();
 </script>
 <script src="demae-course.js"></script>
+<script src="demae-difficulty.js"></script>
 <script type="module">
 import * as THREE from "three";
 "use strict";
@@ -497,6 +498,22 @@ const BIKE_HALF_LEN = 58;
 const OBSTACLE_HALF_LEN = { truck: 81, cones: 35, crates: 25 };
 function obstacleHalfLen(o) { return OBSTACLE_HALF_LEN[o.type] ?? 35; }
 
+// ---------- コース難易度評価（2026-12-10） ----------
+// demae-difficulty.js の読み取り専用モジュールで、今のコースの難易度を
+// 6指標（狭さ・判断回数・失敗しやすさ・到達可能性・時間的余裕・複雑さ）
+// で評価する。数値は本体の定数（PHYS・車線幅・当たり判定の寸法）を
+// そのまま渡し、評価側に複製しない。遊び・物理・見た目には触れない。
+// 入口：URLに ?difficulty=1 を付けるとコンソールにレポートを出す。
+// いつでも window.__demaeDifficulty() で評価結果（オブジェクト）が取れる。
+function evaluateCourseDifficulty() {
+  return DemaeDifficulty.evaluate(COURSE, {
+    speedBase: PHYS.speedBase, speedRise: PHYS.speedRise, speedCap: PHYS.speedCap,
+    accel: PHYS.accel, keySteerRate: PHYS.keySteerRate,
+    laneW: LANE_W, steerLimit: STEER_LIMIT,
+    bikeHalfLen: BIKE_HALF_LEN, obstacleHalfLen: OBSTACLE_HALF_LEN,
+  });
+}
+
 // ---------- 上り坂（2026-11-06 C回。見た目だけの坂。物理・速度には触れない） ----------
 // チェイス視点で先の道が持ち上がって見え、軽トラ（1400・中央）が塔の裏に
 // 隠れにくくなるかの実験。2026-11-08 C回にコースJSONへ切り出し（標高プロファイル）。
@@ -668,6 +685,15 @@ syncLowBtn(); // 保存されていた設定があれば表示を合わせる
 // マルチタッチ：ドラッグ中は最初の指だけを追い、2本目の指は無視する。
 // ブレーキ／のぞくは別要素のボタンなので、ドラッグしながらの同時押しができる。
 const DRAG_PX_PER_LANE = 120, LANE_W = 90, STEER_LIMIT = 140; // ±140まで（道幅いっぱい。車線中心は±90）
+// コース難易度評価の入口（2026-12-10）。定数がそろったここで公開する。
+try {
+  if (typeof window !== "undefined") {
+    window.__demaeDifficulty = evaluateCourseDifficulty;
+    if (new URLSearchParams(location.search).get("difficulty") === "1") {
+      console.log(DemaeDifficulty.formatReport(evaluateCourseDifficulty()));
+    }
+  }
+} catch (e) { if (DEV) console.error("difficulty evaluation failed", e); }
 let dragId = null, dragStartX = 0, dragStartTarget = 0;
 let glDownState = null; // 2026-11-15 B（GPT改善 3-1）：画面を押したときの状態を覚える。走行中に始めたドラッグの終わりのクリックが、走行が終わったあとの再スタートにならないようにするため。
 let glDownX = 0, glDownY = 0, glDownMoved = false; // 2026-11-16 B：ゴール／失敗画面でのドラッグとタップの区別。画面に指を置いた位置を覚え、15px以上動いたらドラッグとみなす（タップではないので再スタートしない）。
